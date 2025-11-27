@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prague House - Order System V4.3 (Compact PDF)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- SheetJS for Excel handling -->
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <!-- PapaParse for CSV handling -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
+    <!-- jsPDF for PDF Generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Merriweather:wght@300;400;700&family=Open+Sans:wght@400;600;700&display=swap');
+
+        body {
+            font-family: 'Open Sans', sans-serif;
+            background-color: #f8f9fa;
+            color: #333;
+        }
+
+        h1, h2, h3, h4 {
+            font-family: 'Merriweather', serif;
+        }
+
+        /* Print specific styles */
+        @media print {
+            body { background-color: white; }
+            .no-print { display: none !important; }
+            .page-break { break-inside: avoid; }
+            .shadow-lg { box-shadow: none !important; border: 1px solid #ddd; }
+            #dailyModal { position: static; display: block !important; width: 100%; height: auto; overflow: visible; }
+            #dailyModalContent { box-shadow: none; max-width: 100%; margin: 0; border-radius: 0; }
+            #rightPanel { display: block; width: 100%; }
+            /* Ensure background colors print for IDDSI badges */
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+        }
+        
+        .tab-btn.active {
+            border-bottom: 3px solid #65a30d; /* lime-600 */
+            color: #365314; /* lime-900 */
+            font-weight: bold;
+        }
+        .tab-btn {
+            color: #6b7280;
+            padding-bottom: 0.5rem;
+            transition: all 0.2s;
+        }
+
+        .meal-item { transition: all 0.2s; border-left: 3px solid transparent; }
+        .meal-item:hover { background-color: #f0fdf4; border-left: 3px solid #65a30d; }
+
+        /* Order Badge Animation */
+        @keyframes popIn {
+            0% { transform: scale(0); }
+            80% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+        .badge-pop { animation: popIn 0.3s ease-out forwards; }
+        
+        /* Counter Control */
+        .counter-btn {
+            transition: all 0.15s ease;
+        }
+        .counter-btn:active {
+            transform: scale(0.9);
+        }
+
+        /* IDDSI Color Utilities */
+        .iddsi-regular { background-color: #000000; color: #ffffff; } /* Level 7 Black */
+        .iddsi-soft { background-color: #005eb8; color: #ffffff; } /* Level 6 Blue */
+        .iddsi-minced { background-color: #fe7d3a; color: #ffffff; } /* Level 5 Orange */
+        .iddsi-pureed { background-color: #41b353; color: #ffffff; } /* Level 4 Green */
+        .iddsi-liquidised { background-color: #fce300; color: #000000; } /* Level 3 Yellow */
+        
+        /* IDDSI Fluids */
+        .iddsi-thin { background-color: #ffffff; color: #000000; border: 1px solid #cbd5e1; } /* Level 0 White */
+        .iddsi-slightly { background-color: #a6a9aa; color: #000000; } /* Level 1 Grey */
+        .iddsi-mild { background-color: #e9588c; color: #ffffff; } /* Level 2 Pink */
+        .iddsi-mod { background-color: #fce300; color: #000000; } /* Level 3 Yellow */
+        .iddsi-thick { background-color: #41b353; color: #ffffff; } /* Level 4 Green (Extremely Thick) */
+    </style>
+</head>
+<body class="p-4 md:p-8 relative pb-24">
+
+    <!-- Header Section -->
+    <div id="headerSection" class="max-w-7xl mx-auto mb-8 text-center">
+        <div class="bg-white p-6 rounded-xl shadow-sm border-t-8 border-lime-600">
+            <div class="flex justify-between items-start mb-4">
+                <div class="text-left">
+                    <h1 class="text-3xl font-bold text-lime-900">PRAGUE HOUSE</h1>
+                    <h2 id="menuTitle" class="text-lg text-gray-600">Dining & Ordering System V4.3</h2>
+                </div>
+                <div class="text-right space-y-2 no-print">
+                    <div class="text-xs text-gray-400 mb-1">Setup</div>
+                    <label class="cursor-pointer bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold py-2 px-3 rounded transition block">
+                        <i class="fas fa-file-excel mr-1 text-green-600"></i> Import Menu
+                        <input type="file" id="xlsxInput" accept=".xlsx, .xls" class="hidden" onchange="handleFileUpload(event)">
+                    </label>
+                    <label class="cursor-pointer bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold py-2 px-3 rounded transition block">
+                        <i class="fas fa-file-csv mr-1 text-blue-600"></i> Import Residents (CSV)
+                        <input type="file" id="csvResidentInput" accept=".csv" class="hidden" onchange="handleResidentCsvUpload(event)">
+                    </label>
+                </div>
+            </div>
+            
+            <!-- Sheet Selector -->
+            <div id="sheetSelectorContainer" class="hidden flex justify-center items-center mb-4 bg-yellow-50 p-2 rounded border border-yellow-200 w-fit mx-auto">
+                <span class="text-yellow-800 text-sm font-semibold mr-2">Current Menu:</span>
+                <select id="sheetSelector" onchange="handleSheetChange()" class="bg-transparent text-gray-800 font-semibold focus:outline-none py-1 border-b border-yellow-600">
+                </select>
+            </div>
+
+            <!-- Main Actions -->
+            <div class="flex justify-center gap-4 no-print">
+                <button onclick="toggleOrderMode()" id="btnOrderMode" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-full shadow-lg transition flex items-center transform hover:scale-105">
+                    <i class="fas fa-utensils mr-2"></i> Start Ordering
+                </button>
+                <button onclick="window.print()" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-3 px-6 rounded-full shadow transition flex items-center">
+                    <i class="fas fa-print mr-2"></i> Print Menu
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ORDERING BAR (Sticky) -->
+    <div id="orderBar" class="fixed top-0 left-0 w-full bg-blue-800 text-white shadow-2xl z-50 transform -translate-y-full transition-transform duration-300 p-3 no-print">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-4 w-full md:w-auto">
+                <div class="bg-blue-900 p-2 rounded-lg flex items-center">
+                    <span class="text-blue-200 text-xs uppercase font-bold mr-2">Ordering For:</span>
+                    <select id="residentSelector" onchange="updateResidentContext()" class="bg-transparent font-bold text-white focus:outline-none border-b border-blue-400 pb-1 min-w-[200px]">
+                        <option value="" class="text-gray-800">Select Resident...</option>
+                        <!-- Populated by JS -->
+                    </select>
+                </div>
+                <!-- Small collapsed badge for bar view -->
+                <div id="residentDietBadge" class="hidden text-xs bg-white/10 p-2 rounded flex flex-col md:flex-row gap-2 md:gap-4">
+                    <!-- Classes updated dynamically -->
+                    <span id="resDiet" class="font-bold px-2 py-1 rounded"><i class="fas fa-utensils mr-1"></i>Regular</span>
+                    <span id="resFluid" class="font-bold px-2 py-1 rounded"><i class="fas fa-tint mr-1"></i>Thin</span>
+                </div>
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="viewOrderSummary()" class="relative bg-green-600 hover:bg-green-500 text-white font-bold py-2 px-4 rounded transition">
+                    <i class="fas fa-shopping-basket mr-2"></i> Review Orders
+                    <span id="cartCount" class="absolute -top-2 -right-2 bg-red-500 text-white text-xs font-bold w-5 h-5 flex items-center justify-center rounded-full hidden">0</span>
+                </button>
+                <button onclick="toggleOrderMode()" class="bg-blue-700 hover:bg-blue-600 text-white px-3 py-2 rounded transition text-sm">
+                    <i class="fas fa-times"></i> Exit
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Menu Grid -->
+    <div id="menuGrid" class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 lg:grid-cols-3 gap-6">
+        <div class="col-span-full text-center py-12 text-gray-400 bg-white rounded-xl border-2 border-dashed border-gray-200">
+            <i class="fas fa-file-excel text-4xl mb-4 text-green-600"></i>
+            <p>Please import a Menu Excel file to generate the weekly schedule.</p>
+        </div>
+    </div>
+
+    <!-- DAILY DETAIL MODAL -->
+    <div id="dailyModal" class="fixed inset-0 bg-black bg-opacity-50 z-40 hidden flex items-center justify-center backdrop-blur-sm p-4">
+        <div id="dailyModalContent" class="bg-white rounded-xl shadow-2xl w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
+            
+            <!-- Modal Header (Simplified) -->
+            <div id="modalHeaderBg" class="bg-lime-700 text-white p-6 rounded-t-xl flex justify-between items-center relative flex-shrink-0 transition-colors duration-300">
+                <div>
+                    <h2 id="dailyTitle" class="text-3xl font-bold font-serif">Monday</h2>
+                    <p id="dailySubtitle" class="opacity-90 text-sm font-semibold bg-white/20 inline-block px-2 py-1 rounded mt-1">Standard Menu</p>
+                </div>
+                <div class="flex gap-2 no-print">
+                     <button onclick="closeDailyModal()" class="bg-white/20 hover:bg-white/30 text-white px-3 py-2 rounded transition">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabs -->
+            <div class="flex border-b border-gray-200 px-6 pt-4 gap-6 bg-gray-50 no-print flex-shrink-0 z-10">
+                <button onclick="switchTab('standard')" id="tab-standard" class="tab-btn active text-lg font-semibold pb-3 px-2">
+                    <i class="fas fa-utensils mr-2"></i>Standard Menu
+                </button>
+                <button onclick="switchTab('tmd')" id="tab-tmd" class="tab-btn text-lg font-semibold pb-3 px-2">
+                    <i class="fas fa-blender mr-2"></i>Texture Modified (TMD)
+                </button>
+            </div>
+
+            <!-- Split Content Area -->
+            <div class="flex-grow overflow-hidden flex flex-col md:flex-row bg-gray-50">
+                
+                <!-- LEFT: Scrollable Menu Text (2/3 width) -->
+                <div id="scrollableContent" class="w-full md:w-2/3 p-6 md:p-8 overflow-y-auto border-r border-gray-200 bg-white">
+                    <div id="content-standard" class="space-y-6"></div>
+                    <div id="content-tmd" class="hidden space-y-6"></div>
+                </div>
+
+                <!-- RIGHT: Fixed Info Panel (1/3 width) -->
+                <div id="rightPanel" class="w-full md:w-1/3 bg-gray-50 flex flex-col h-full no-print border-l border-gray-200">
+                    
+                    <!-- 1. Resident Info Card (Top) -->
+                    <div id="modalResidentInfo" class="hidden bg-white p-4 border-b border-gray-200 shadow-sm z-10">
+                         <div class="bg-blue-50 border-l-4 border-blue-500 rounded p-3 shadow-sm">
+                            <div class="flex justify-between items-start mb-2 border-b border-blue-200 pb-2">
+                                <div>
+                                    <span class="text-[10px] text-blue-400 uppercase font-bold block">Ordering For</span>
+                                    <h3 id="modalResName" class="font-bold text-lg text-blue-900 leading-tight">Surname, Name</h3>
+                                </div>
+                                <span id="modalResRoom" class="bg-blue-200 text-blue-800 text-xs font-bold px-2 py-1 rounded">Rm 00</span>
+                            </div>
+                            
+                            <div class="grid grid-cols-2 gap-2 text-sm">
+                                <div>
+                                    <span class="text-[10px] text-gray-500 uppercase block">Diet Texture</span>
+                                    <span id="modalResDiet" class="font-bold px-2 py-1 rounded text-xs block text-center border shadow-sm">Regular</span>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] text-gray-500 uppercase block">Fluid</span>
+                                    <span id="modalResFluid" class="font-bold px-2 py-1 rounded text-xs block text-center border shadow-sm">Thin</span>
+                                </div>
+                                
+                                <div class="col-span-2">
+                                    <span class="text-[10px] text-gray-500 uppercase block">Allergies</span>
+                                    <span id="modalResAllergy" class="font-bold text-red-600 bg-red-50 px-2 py-1 rounded block text-xs border border-red-100">Nil Known</span>
+                                </div>
+
+                                <div class="col-span-2 grid grid-cols-2 gap-2">
+                                    <div>
+                                        <span class="text-[10px] text-gray-500 uppercase block">Likes</span>
+                                        <span id="modalResLikes" class="text-xs text-green-700 block leading-tight bg-white p-1 rounded border border-gray-100 h-full">-</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-[10px] text-gray-500 uppercase block">Dislikes</span>
+                                        <span id="modalResDislikes" class="text-xs text-red-700 block leading-tight bg-white p-1 rounded border border-gray-100 h-full">-</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. AI Photo Panel (Bottom, fills remaining space) -->
+                    <div id="imagePanel" class="flex-grow p-6 flex flex-col items-center justify-start overflow-y-auto bg-gray-50">
+                        <div class="w-full h-64 bg-white rounded-lg shadow-inner border border-gray-200 flex items-center justify-center overflow-hidden relative mb-4 flex-shrink-0">
+                            <div id="imgPlaceholder" class="text-center p-6">
+                                <i class="fas fa-camera text-4xl text-gray-300 mb-2"></i>
+                                <p class="text-gray-400 text-sm mt-2">Visual Preview</p>
+                            </div>
+                            <div id="imgLoading" class="hidden absolute inset-0 bg-white flex flex-col items-center justify-center z-10">
+                                <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-600 mb-3"></div>
+                                <p class="text-purple-600 font-semibold text-sm animate-pulse">Creating photo...</p>
+                            </div>
+                            <img id="generatedImage" src="" alt="Generated Meal" class="hidden w-full h-full object-cover">
+                        </div>
+                        <div id="imageCaption" class="text-center hidden flex-shrink-0">
+                            <h4 id="imageTitle" class="font-bold text-gray-800">Meal Name</h4>
+                            <p class="text-xs text-gray-500 mt-1">AI Generated Preview</p>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ORDER SUMMARY MODAL -->
+    <div id="orderModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center backdrop-blur-sm p-4 no-print">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+            <div class="bg-blue-800 text-white p-4 rounded-t-xl flex justify-between items-center">
+                <h3 class="text-xl font-bold"><i class="fas fa-clipboard-list mr-2"></i>Order Summary</h3>
+                <button onclick="closeOrderModal()" class="text-white hover:text-gray-300"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-grow bg-gray-50" id="orderListContainer">
+                <!-- Orders injected here -->
+                <p class="text-gray-500 text-center italic">No orders placed yet.</p>
+            </div>
+            <div class="p-4 bg-white border-t border-gray-200">
+                <div class="mb-4">
+                    <label class="block text-gray-700 text-sm font-bold mb-2">Staff Name (Required):</label>
+                    <input type="text" id="staffName" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" placeholder="Enter your name">
+                </div>
+                <button onclick="submitOrders()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded shadow-lg transition">
+                    <i class="fas fa-check-circle mr-2"></i> Confirm & Export PDF
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // --- DATA STATE ---
+        let globalMenuData = null;
+        let currentWorkbook = null;
+        let residents = [];
+        let orders = []; // Flattened: { residentId, name, room, diet, fluid, allergies, day, label, item, qty }
+        let isOrderMode = false;
+        let currentResident = null;
+
+        // --- INITIALIZATION ---
+        window.onload = function() { }
+
+        // --- CSV RESIDENT IMPORT ---
+        async function handleResidentCsvUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            Papa.parse(file, {
+                header: true,
+                skipEmptyLines: true,
+                complete: function(results) {
+                    if (results.data && results.data.length > 0) {
+                        parseResidentDataCSV(results.data);
+                    } else {
+                        alert("CSV is empty or could not be read.");
+                    }
+                },
+                error: function(err) {
+                    console.error("CSV Error:", err);
+                    alert("Error parsing CSV file.");
+                }
+            });
+        }
+
+        function parseResidentDataCSV(data) {
+            residents = [];
+            
+            data.forEach((row, index) => {
+                const rawName = row['Member Name'] || "";
+                const dietTexture = row['SCP Type of Diet Texture'];
+                const fluid = row['SCP Thickened Fluid'];
+                
+                if (!dietTexture && !fluid) return;
+                
+                const nameMatch = rawName.match(/(.*)\s\((\d+)\)/);
+                let name = rawName;
+                let room = "Unknown";
+                
+                if (nameMatch) {
+                    name = nameMatch[1].trim();
+                    room = nameMatch[2].trim();
+                } else {
+                    name = rawName.trim();
+                }
+
+                const allergies = row['Allergies: Food'] || "Nil";
+                const likes = row['Likes'] || "";
+                const dislikes = row['Dislikes'] || "";
+                const specialDiet = row['SCP Type of Diet Special'] || "";
+                
+                let fullDiet = dietTexture || "Regular";
+                if (specialDiet) fullDiet += ` (${specialDiet})`;
+
+                residents.push({
+                    id: index + 100,
+                    name: name,
+                    room: room,
+                    diet: fullDiet,
+                    fluid: fluid || "Thin",
+                    allergies: allergies,
+                    likes: likes,
+                    dislikes: dislikes
+                });
+            });
+
+            // Deduplicate
+            const uniqueResidents = [];
+            const seen = new Set();
+            residents.forEach(r => {
+                const key = r.room + "|" + r.name;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    uniqueResidents.push(r);
+                }
+            });
+            residents = uniqueResidents;
+
+            if (residents.length > 0) {
+                populateResidentDropdown();
+                alert(`Successfully imported ${residents.length} residents from CSV.`);
+            } else {
+                alert("No valid resident data found in CSV. Please check column headers match.");
+            }
+        }
+
+        // --- RESIDENT MANAGEMENT ---
+        function populateResidentDropdown() {
+            const select = document.getElementById('residentSelector');
+            select.innerHTML = '<option value="">Select Resident...</option>';
+            
+            residents.sort((a, b) => {
+                const roomA = parseInt(a.room.replace(/\D/g, '')) || 9999;
+                const roomB = parseInt(b.room.replace(/\D/g, '')) || 9999;
+                return roomA - roomB;
+            });
+
+            residents.forEach(res => {
+                const option = document.createElement('option');
+                option.value = res.id;
+                option.textContent = `${res.name} (Rm ${res.room})`; 
+                option.className = "text-gray-800";
+                select.appendChild(option);
+            });
+        }
+
+        // HELPER: GET IDDSI CLASS
+        function getIddsiClass(text, type) {
+            if(!text) return '';
+            const t = text.toLowerCase();
+            if (type === 'diet') {
+                if (t.includes('regular') || t.includes('7')) return 'iddsi-regular';
+                if (t.includes('soft') || t.includes('bite') || t.includes('6')) return 'iddsi-soft';
+                if (t.includes('minced') || t.includes('moist') || t.includes('5')) return 'iddsi-minced';
+                if (t.includes('pureed') || t.includes('4')) return 'iddsi-pureed';
+                if (t.includes('liquidised') || t.includes('3')) return 'iddsi-liquidised';
+                return 'bg-gray-200 text-gray-800'; // Default
+            } else if (type === 'fluid') {
+                if (t.includes('thin') || t.includes('0')) return 'iddsi-thin';
+                if (t.includes('slightly') || t.includes('1')) return 'iddsi-slightly';
+                if (t.includes('mild') || t.includes('2')) return 'iddsi-mild';
+                if (t.includes('mod') || t.includes('3')) return 'iddsi-mod';
+                if (t.includes('thick') || t.includes('4')) return 'iddsi-thick';
+                return 'bg-gray-200 text-gray-800'; // Default
+            }
+            return '';
+        }
+        
+        // HELPER: GET IDDSI PDF HEX COLOR
+        function getIddsiPdfColor(text, type) {
+             if(!text) return [255, 255, 255]; // Default White
+            const t = text.toLowerCase();
+            if (type === 'diet') {
+                if (t.includes('regular') || t.includes('7')) return [0, 0, 0]; // Black
+                if (t.includes('soft') || t.includes('bite') || t.includes('6')) return [0, 94, 184]; // Blue
+                if (t.includes('minced') || t.includes('moist') || t.includes('5')) return [254, 125, 58]; // Orange
+                if (t.includes('pureed') || t.includes('4')) return [65, 179, 83]; // Green
+                if (t.includes('liquidised') || t.includes('3')) return [252, 227, 0]; // Yellow
+                return [240, 240, 240]; // Light Grey
+            } else if (type === 'fluid') {
+                // Note: For PDF text readability on these backgrounds, we usually use black text for light colors
+                return [255, 255, 255]; // For now, PDF logic handles text badges, let's see
+            }
+            return [255, 255, 255];
+        }
+        
+        function getContrastTextColor(bgRgb) {
+             // Simple brightness check
+             // If background is Black, Blue, Orange, Green -> White Text
+             // If Yellow, White -> Black Text
+             const brightness = (bgRgb[0] * 299 + bgRgb[1] * 587 + bgRgb[2] * 114) / 1000;
+             return brightness > 125 ? [0, 0, 0] : [255, 255, 255];
+        }
+
+
+        function updateResidentContext() {
+            const id = document.getElementById('residentSelector').value;
+            const badge = document.getElementById('residentDietBadge');
+            const resDietEl = document.getElementById('resDiet');
+            const resFluidEl = document.getElementById('resFluid');
+            
+            if (!id) {
+                currentResident = null;
+                badge.classList.add('hidden');
+                if (!document.getElementById('dailyModal').classList.contains('hidden')) {
+                    const day = document.getElementById('dailyTitle').innerText;
+                    openDailyModal(day);
+                }
+                return;
+            }
+
+            currentResident = residents.find(r => r.id == id);
+            
+            if (currentResident) {
+                // Update Top Bar Badges with IDDSI Colors
+                resDietEl.innerHTML = `<i class="fas fa-utensils mr-1"></i>${currentResident.diet}`;
+                resDietEl.className = `font-bold px-2 py-1 rounded border shadow-sm ${getIddsiClass(currentResident.diet, 'diet')}`;
+                
+                resFluidEl.innerHTML = `<i class="fas fa-tint mr-1"></i>${currentResident.fluid}`;
+                resFluidEl.className = `font-bold px-2 py-1 rounded border shadow-sm ${getIddsiClass(currentResident.fluid, 'fluid')}`;
+                
+                badge.classList.remove('hidden');
+
+                // Refresh modal if open to show resident's info card immediately
+                if (!document.getElementById('dailyModal').classList.contains('hidden')) {
+                    const day = document.getElementById('dailyTitle').innerText;
+                    openDailyModal(day);
+                }
+            }
+        }
+
+        // --- ORDER LOGIC ---
+        function toggleOrderMode() {
+            isOrderMode = !isOrderMode;
+            const bar = document.getElementById('orderBar');
+            const btn = document.getElementById('btnOrderMode');
+            
+            if (isOrderMode) {
+                bar.classList.remove('-translate-y-full');
+                btn.innerHTML = '<i class="fas fa-times mr-2"></i> Stop Ordering';
+                btn.classList.replace('bg-blue-600', 'bg-red-600');
+                btn.classList.replace('hover:bg-blue-700', 'hover:bg-red-700');
+            } else {
+                bar.classList.add('-translate-y-full');
+                btn.innerHTML = '<i class="fas fa-utensils mr-2"></i> Start Ordering';
+                btn.classList.replace('bg-red-600', 'bg-blue-600');
+                btn.classList.replace('hover:bg-red-700', 'hover:bg-blue-700');
+                currentResident = null;
+                document.getElementById('residentSelector').value = "";
+            }
+            
+            if (!document.getElementById('dailyModal').classList.contains('hidden')) {
+                const day = document.getElementById('dailyTitle').innerText;
+                openDailyModal(day);
+            }
+        }
+
+        function getOrderCount(day, label, item) {
+            if (!currentResident) return 0;
+            const existing = orders.find(o => 
+                o.residentId === currentResident.id && 
+                o.day === day && 
+                o.label === label && 
+                o.item === item
+            );
+            return existing ? existing.qty : 0;
+        }
+
+        function updateOrder(day, label, item, delta) {
+            if (!currentResident) {
+                alert("Please select a resident from the blue top bar first.");
+                const sel = document.getElementById('residentSelector');
+                sel.classList.add('bg-red-500');
+                setTimeout(() => sel.classList.remove('bg-red-500'), 500);
+                return;
+            }
+
+            const idx = orders.findIndex(o => 
+                o.residentId === currentResident.id && 
+                o.day === day && 
+                o.label === label && 
+                o.item === item
+            );
+
+            let currentQty = idx !== -1 ? orders[idx].qty : 0;
+            let newQty = currentQty + delta;
+            if (newQty < 0) newQty = 0;
+
+            if (newQty === 0) {
+                if (idx !== -1) orders.splice(idx, 1);
+            } else {
+                if (idx !== -1) {
+                    orders[idx].qty = newQty;
+                } else {
+                    orders.push({
+                        residentId: currentResident.id,
+                        name: currentResident.name,
+                        room: currentResident.room,
+                        diet: currentResident.diet,
+                        fluid: currentResident.fluid,
+                        allergies: currentResident.allergies,
+                        day, label, item,
+                        qty: newQty
+                    });
+                }
+            }
+
+            const btnContainer = document.getElementById(`btn-container-${day}-${label}-${item.replace(/[^a-zA-Z0-9]/g, '')}`);
+            if (btnContainer) {
+                btnContainer.innerHTML = getOrderButtonHtml(day, label, item, newQty);
+            }
+
+            updateCartBadge();
+        }
+
+        function updateCartBadge() {
+            const countBadge = document.getElementById('cartCount');
+            const totalItems = orders.reduce((acc, o) => acc + o.qty, 0);
+            
+            if (totalItems > 0) {
+                countBadge.innerText = totalItems;
+                countBadge.classList.remove('hidden');
+                countBadge.classList.add('badge-pop');
+                setTimeout(() => countBadge.classList.remove('badge-pop'), 300);
+            } else {
+                countBadge.classList.add('hidden');
+            }
+        }
+
+        function getOrderButtonHtml(day, label, item, qty) {
+            const safeItem = item.replace(/'/g, "\\'");
+            const safeLabel = label.replace(/'/g, "\\'");
+            
+            if (qty === 0) {
+                return `<button onclick="updateOrder('${day}', '${safeLabel}', '${safeItem}', 1)" class="bg-blue-100 hover:bg-blue-200 text-blue-700 p-2 rounded-full w-8 h-8 flex items-center justify-center transition shadow-sm ml-4 counter-btn" title="Add to Order"><i class="fas fa-plus"></i></button>`;
+            } else {
+                return `
+                    <div class="flex items-center bg-blue-50 rounded-full ml-4 border border-blue-200 shadow-sm">
+                        <button onclick="updateOrder('${day}', '${safeLabel}', '${safeItem}', -1)" class="w-8 h-8 flex items-center justify-center text-blue-600 hover:bg-blue-100 rounded-full transition counter-btn"><i class="fas fa-minus text-xs"></i></button>
+                        <span class="font-bold text-blue-800 text-sm px-1 w-6 text-center">${qty}</span>
+                        <button onclick="updateOrder('${day}', '${safeLabel}', '${safeItem}', 1)" class="w-8 h-8 flex items-center justify-center text-blue-600 hover:bg-blue-100 rounded-full transition counter-btn"><i class="fas fa-plus text-xs"></i></button>
+                    </div>
+                `;
+            }
+        }
+
+        function viewOrderSummary() {
+            const container = document.getElementById('orderListContainer');
+            container.innerHTML = '';
+
+            if (orders.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-center italic py-8">No orders placed yet.</p>';
+            } else {
+                const groupedItems = {};
+
+                orders.forEach(o => {
+                    const key = `${o.day}::${o.label}::${o.item}`;
+                    if (!groupedItems[key]) {
+                        groupedItems[key] = { 
+                            day: o.day, label: o.label, item: o.item, 
+                            totalQty: 0, 
+                            details: [] 
+                        };
+                    }
+                    groupedItems[key].totalQty += o.qty;
+                    groupedItems[key].details.push({
+                        name: o.name,
+                        room: o.room,
+                        qty: o.qty,
+                        diet: o.diet,
+                        fluid: o.fluid // Include fluid in grouping details
+                    });
+                });
+
+                const keys = Object.keys(groupedItems).sort();
+
+                keys.forEach(k => {
+                    const group = groupedItems[k];
+                    const div = document.createElement('div');
+                    div.className = "mb-4 bg-white border border-gray-200 rounded-lg p-3 shadow-sm";
+                    
+                    let headerHtml = `
+                        <div class="flex justify-between items-center border-b border-gray-100 pb-2 mb-2">
+                            <div>
+                                <span class="text-xs font-bold text-gray-400 uppercase">${group.day} - ${group.label}</span>
+                                <h4 class="font-bold text-lg text-gray-800">${group.item}</h4>
+                            </div>
+                            <div class="bg-green-100 text-green-800 font-bold px-3 py-1 rounded-full text-sm">
+                                x ${group.totalQty}
+                            </div>
+                        </div>
+                    `;
+
+                    let residentsHtml = `<ul class="space-y-1">`;
+                    group.details.forEach(d => {
+                        const qtyStr = d.qty > 1 ? ` <span class="text-xs font-bold text-blue-600 bg-blue-50 px-1 rounded">x${d.qty}</span>` : '';
+                        // UPDATED: Apply IDDSI Classes to Diet & Fluid in Summary
+                        const dietClass = getIddsiClass(d.diet, 'diet');
+                        const fluidClass = getIddsiClass(d.fluid, 'fluid');
+                        
+                        const dietBadge = `<span class="text-[10px] px-1 rounded border border-gray-200 ${dietClass}">${d.diet}</span>`;
+                        const fluidBadge = `<span class="text-[10px] px-1 rounded border border-gray-200 ${fluidClass}">${d.fluid}</span>`;
+
+                        residentsHtml += `<li class="text-sm text-gray-600 flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span>${d.name} (Rm ${d.room})</span>
+                                ${dietBadge} ${fluidBadge}
+                            </div>
+                            ${qtyStr}
+                        </li>`;
+                    });
+                    residentsHtml += `</ul>`;
+
+                    div.innerHTML = headerHtml + residentsHtml;
+                    container.appendChild(div);
+                });
+            }
+            
+            document.getElementById('orderModal').classList.remove('hidden');
+        }
+
+        function closeOrderModal() {
+            document.getElementById('orderModal').classList.add('hidden');
+        }
+
+        function submitOrders() {
+            const staffName = document.getElementById('staffName').value.trim();
+            if (!staffName) {
+                alert("Please enter your name to confirm the order.");
+                return;
+            }
+            if (orders.length === 0) {
+                alert("No orders to submit.");
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const now = new Date();
+            const dateStr = now.toLocaleDateString() + " " + now.toLocaleTimeString();
+
+            doc.setFontSize(16);
+            doc.setTextColor(40, 80, 40); 
+            doc.text("Prague House - Kitchen Production List", 14, 20);
+            
+            doc.setFontSize(9);
+            doc.setTextColor(100);
+            doc.text(`Ordered By: ${staffName} | Date: ${dateStr}`, 14, 28);
+
+            const groupedItems = {};
+            orders.forEach(o => {
+                const key = `${o.day}::${o.label}::${o.item}`;
+                if (!groupedItems[key]) {
+                    groupedItems[key] = { day: o.day, label: o.label, item: o.item, totalQty: 0, details: [] };
+                }
+                groupedItems[key].totalQty += o.qty;
+                groupedItems[key].details.push({
+                     name: o.name, 
+                     room: o.room, 
+                     diet: o.diet,
+                     fluid: o.fluid,
+                     qty: o.qty
+                });
+            });
+
+            const tableBody = [];
+            Object.keys(groupedItems).sort().forEach(k => {
+                const g = groupedItems[k];
+                
+                // Header Row (Compact)
+                tableBody.push([
+                    { content: `${g.day} - ${g.label}`, colSpan: 2, styles: { fontStyle: 'bold', fillColor: [240, 240, 240], fontSize: 8 } },
+                    { content: g.item, colSpan: 3, styles: { fontStyle: 'bold', fontSize: 9, fillColor: [240, 240, 240] } },
+                    { content: `Total: ${g.totalQty}`, styles: { fontStyle: 'bold', fillColor: [220, 255, 220], fontSize: 8 } }
+                ]);
+                
+                // Compact Resident Rows
+                g.details.forEach(d => {
+                    const dietColor = getIddsiPdfColor(d.diet, 'diet');
+                    const textColor = getContrastTextColor(dietColor);
+                    
+                    tableBody.push([
+                        { content: '', colSpan: 1 }, // Indent
+                        { content: `Rm ${d.room}`, styles: { fontStyle: 'bold' } },
+                        { content: d.name, styles: { fontStyle: 'bold' } },
+                        { 
+                            content: d.diet, 
+                            styles: { 
+                                fillColor: dietColor, 
+                                textColor: textColor,
+                                halign: 'center',
+                                fontStyle: 'bold',
+                                fontSize: 7
+                            } 
+                        },
+                        { content: d.fluid.replace(/(\d+\s*-\s*)/, ''), styles: { fontSize: 7 } }, // Shorten Fluid name
+                        { content: d.qty > 1 ? `x ${d.qty}` : '' }
+                    ]);
+                });
+            });
+
+            doc.autoTable({
+                body: tableBody,
+                startY: 32,
+                theme: 'plain', 
+                styles: { fontSize: 8, cellPadding: 1.5, overflow: 'linebreak' }, // Reduced padding & font size
+                columnStyles: {
+                    0: { cellWidth: 25 },
+                    1: { cellWidth: 15 },
+                    2: { cellWidth: 60 },
+                    3: { cellWidth: 30 }, 
+                    4: { cellWidth: 25 },
+                    5: { cellWidth: 15 }
+                },
+                margin: { top: 30, left: 10, right: 10 }
+            });
+
+            const filename = `KitchenList_${staffName.replace(/\s/g, '_')}_${now.toISOString().slice(0,10)}.pdf`;
+            doc.save(filename);
+
+            const subject = encodeURIComponent(`${dateStr} - Order ${staffName}`);
+            const body = encodeURIComponent(`Please find attached the Kitchen Production List from ${staffName}.\n\nGenerated on: ${dateStr}`);
+            const mailtoLink = `mailto:jack.nguyen@svha.org.au?subject=${subject}&body=${body}`;
+            
+            setTimeout(() => {
+                window.location.href = mailtoLink;
+                alert("PDF Downloaded! \n\nPlease attach the downloaded PDF to the email draft that has opened.");
+            }, 1000);
+
+            closeOrderModal();
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                currentWorkbook = XLSX.read(data, {type: 'array'});
+                const sheetNames = currentWorkbook.SheetNames;
+                const selector = document.getElementById('sheetSelector');
+                document.getElementById('sheetSelectorContainer').classList.remove('hidden');
+                selector.innerHTML = ''; 
+                sheetNames.forEach(name => {
+                    const option = document.createElement('option');
+                    option.value = name;
+                    option.textContent = name;
+                    selector.appendChild(option);
+                });
+                if (sheetNames.length > 0) loadSheet(sheetNames[0]);
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function handleSheetChange() {
+            const sheetName = document.getElementById('sheetSelector').value;
+            if (sheetName) loadSheet(sheetName);
+        }
+
+        function loadSheet(sheetName) {
+            if (!currentWorkbook) return;
+            const worksheet = currentWorkbook.Sheets[sheetName];
+            const jsonRows = XLSX.utils.sheet_to_json(worksheet, {header: 1});
+            processMenuData(jsonRows);
+        }
+
+        function processMenuData(rows) {
+            const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+            let headerRowIndex = rows.findIndex(row => row && row.some(cell => cell && cell.toString().toLowerCase().includes("monday")));
+            if (headerRowIndex === -1) return;
+
+            if(rows[0] && rows[0][1]) {
+                const t1 = rows[0][1] || "Menu";
+                const t2 = rows[0][7] || "";
+                document.getElementById('menuTitle').innerText = `Dining & Ordering V4.3 | ${t1} ${t2}`;
+            }
+
+            const colIndices = days.map(day => rows[headerRowIndex].findIndex(cell => cell && cell.toString().toLowerCase().includes(day.toLowerCase())));
+            
+            const menuData = {};
+            days.forEach(day => menuData[day] = { breakfast: [], morningTea: [], lunch: { standard: [], tmd: [] }, afternoonTea: [], dinner: { standard: [], tmd: [] } });
+
+            let currentSection = "";
+            for (let i = headerRowIndex + 1; i < rows.length; i++) {
+                const row = rows[i];
+                if (!row || row.length === 0) continue;
+                const sectionLabel = row[0] ? row[0].toString().trim().toUpperCase() : "";
+                const criteria = row[1] ? row[1].toString().trim() : "";
+                if (sectionLabel) currentSection = sectionLabel;
+
+                days.forEach((day, idx) => {
+                    if (colIndices[idx] !== -1 && row[colIndices[idx]]) {
+                        const item = row[colIndices[idx]].toString().trim();
+                        
+                        if (currentSection.includes("BREAKFAST")) menuData[day].breakfast.push({ item, label: criteria });
+                        else if (currentSection.includes("MORNING TEA")) {
+                            if(!criteria.toUpperCase().includes("TMD")) menuData[day].morningTea.push({ item, label: criteria });
+                        }
+                        else if (currentSection.includes("LUNCH")) {
+                            if (criteria.toUpperCase().includes("TMD") || criteria.toUpperCase().includes("TEXTURE")) menuData[day].lunch.tmd.push({ item, label: criteria });
+                            else if (criteria.toUpperCase().includes("DESSERT")) {
+                                menuData[day].lunch.standard.push({ item, label: "Dessert" });
+                                menuData[day].lunch.tmd.push({ item, label: "Dessert" }); 
+                            }
+                            else menuData[day].lunch.standard.push({ item, label: criteria });
+                        }
+                        else if (currentSection.includes("AFTERNOON")) menuData[day].afternoonTea.push({ item, label: criteria });
+                        else if (currentSection.includes("DINNER")) {
+                            if (criteria.toUpperCase().includes("TMD") || criteria.toUpperCase().includes("TEXTURE")) menuData[day].dinner.tmd.push({ item, label: criteria });
+                            else menuData[day].dinner.standard.push({ item, label: criteria });
+                        }
+                    }
+                });
+            }
+            globalMenuData = menuData;
+            renderWeeklyMenu(menuData);
+        }
+
+        function renderWeeklyMenu(data) {
+            const grid = document.getElementById('menuGrid');
+            grid.innerHTML = "";
+            const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+            days.forEach(day => {
+                const dayData = data[day];
+                if (!dayData) return;
+                
+                const lunchMain = dayData.lunch.standard.find(i => i.label === "Main")?.item || "Chef's Special";
+                const safeLunchItem = lunchMain.replace(/'/g, "\\'");
+                const imgUrl = getPollinationsUrl(lunchMain, "Lunch Main");
+
+                const card = document.createElement('div');
+                card.className = "bg-white rounded-xl shadow-lg overflow-hidden flex flex-col h-full cursor-pointer hover:shadow-xl transition border border-gray-100 group";
+                card.onclick = (e) => {
+                    if (e.target.closest('button')) return;
+                    openDailyModal(day);
+                };
+
+                card.innerHTML = `
+                    <div class="bg-lime-700 text-white p-3 flex justify-between items-center group-hover:bg-lime-800 transition">
+                        <h3 class="text-xl font-bold">${day}</h3>
+                        <span class="text-xs bg-white/20 px-2 py-1 rounded"><i class="fas fa-eye"></i> View</span>
+                    </div>
+                    <div class="p-5 space-y-3 flex-grow text-sm">
+                        <div class="relative w-full h-32 bg-gray-100 rounded-lg mb-2 overflow-hidden no-print">
+                             <img src="${imgUrl}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" 
+                                  onerror="this.style.display='none'">
+                        </div>
+                        <div>
+                            <h4 class="text-lime-700 font-bold text-xs uppercase mb-1">Lunch Main</h4>
+                            <p class="font-bold text-gray-800 text-base">${lunchMain}</p>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function openDailyModal(day) {
+            const data = globalMenuData[day];
+            if (!data) return;
+
+            document.getElementById('dailyTitle').innerText = day;
+            const stdContainer = document.getElementById('content-standard');
+            const tmdContainer = document.getElementById('content-tmd');
+            
+            let defaultTab = 'standard';
+            if (isOrderMode && currentResident && currentResident.diet.includes('Regular') === false) {
+                defaultTab = 'tmd';
+            }
+
+            stdContainer.innerHTML = buildDailyHTML(data, 'standard', day);
+            tmdContainer.innerHTML = buildDailyHTML(data, 'tmd', day);
+            
+            switchTab(defaultTab);
+            
+            if (isOrderMode && currentResident) {
+                document.getElementById('modalResidentInfo').classList.remove('hidden');
+                document.getElementById('modalResName').innerText = `${currentResident.name}`;
+                document.getElementById('modalResRoom').innerText = `Rm ${currentResident.room}`;
+                
+                const dietEl = document.getElementById('modalResDiet');
+                dietEl.innerText = currentResident.diet;
+                dietEl.className = `font-semibold px-1 rounded border border-gray-100 block text-center ${getIddsiClass(currentResident.diet, 'diet')}`;
+                
+                const fluidEl = document.getElementById('modalResFluid');
+                fluidEl.innerText = currentResident.fluid;
+                fluidEl.className = `font-semibold px-1 rounded border border-gray-100 block text-center ${getIddsiClass(currentResident.fluid, 'fluid')}`;
+                
+                document.getElementById('modalResAllergy').innerText = currentResident.allergies;
+                
+                const likesText = currentResident.likes ? currentResident.likes : '-';
+                const dislikesText = currentResident.dislikes ? currentResident.dislikes : '-';
+                document.getElementById('modalResLikes').innerText = likesText;
+                document.getElementById('modalResDislikes').innerText = dislikesText;
+                
+                if (currentResident.allergies.toLowerCase().includes('nil') === false) {
+                    document.getElementById('modalResAllergy').classList.remove('bg-gray-50', 'text-gray-800');
+                    document.getElementById('modalResAllergy').classList.add('bg-red-100', 'text-red-800');
+                }
+            } else {
+                document.getElementById('modalResidentInfo').classList.add('hidden');
+            }
+
+            const main = data.lunch.standard.find(i => i.label === "Main");
+            if(main) updateMainImage(main.item, "Main");
+
+            document.getElementById('dailyModal').classList.remove('hidden');
+        }
+
+        function buildDailyHTML(data, type, day) {
+            const renderSection = (title, icon, items) => {
+                if (!items || items.length === 0) return '';
+                return `
+                    <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden mb-6">
+                        <div class="bg-gray-50 px-5 py-3 border-b border-gray-200 flex items-center">
+                            <div class="bg-white p-2 rounded-full shadow-sm text-lime-700 mr-3">
+                                <i class="fas ${icon} w-4 h-4 text-center"></i>
+                            </div>
+                            <h4 class="text-gray-800 font-bold uppercase text-sm tracking-wider">${title}</h4>
+                        </div>
+                        <div class="divide-y divide-gray-100">
+                            ${items.map(i => {
+                                const safeItem = i.item.replace(/'/g, "\\'");
+                                const safeLabel = i.label.replace(/'/g, "\\'");
+                                
+                                let actionBtn = '';
+                                if (isOrderMode) {
+                                    const safeIdItem = i.item.replace(/[^a-zA-Z0-9]/g, '');
+                                    const qty = getOrderCount(day, i.label, i.item);
+                                    const btnHtml = getOrderButtonHtml(day, i.label, i.item, qty);
+                                    actionBtn = `<div id="btn-container-${day}-${i.label}-${safeIdItem}">${btnHtml}</div>`;
+                                } else if (i.label.includes("Main") || i.label.includes("Dessert")) {
+                                    actionBtn = `
+                                        <button onclick="updateMainImage('${safeItem}', '${safeLabel}')" class="bg-gray-100 hover:bg-purple-100 text-gray-400 hover:text-purple-600 p-2 rounded-full w-8 h-8 flex items-center justify-center transition ml-4" title="View Photo">
+                                            <i class="fas fa-camera"></i>
+                                        </button>`;
+                                }
+
+                                return `<div class="grid grid-cols-[1fr_auto] items-center p-4 hover:bg-gray-50 transition">
+                                    <div>
+                                        <div class="text-xs font-bold text-gray-400 uppercase mb-1">${i.label}</div>
+                                        <div class="text-gray-800 font-medium text-base">${i.item}</div>
+                                    </div>
+                                    ${actionBtn}
+                                </div>`
+                            }).join('')}
+                        </div>
+                    </div>
+                `;
+            };
+
+            let html = "";
+            html += renderSection("Breakfast", "fa-coffee", data.breakfast);
+            html += renderSection("Morning Tea", "fa-mug-hot", data.morningTea);
+            html += renderSection("Lunch", "fa-utensils", type === 'tmd' ? data.lunch.tmd : data.lunch.standard);
+            html += renderSection("Afternoon Tea", "fa-cookie-bite", data.afternoonTea);
+            html += renderSection("Dinner", "fa-moon", type === 'tmd' ? data.dinner.tmd : data.dinner.standard);
+            return html;
+        }
+
+        function switchTab(tab) {
+            const stdTab = document.getElementById('tab-standard');
+            const tmdTab = document.getElementById('tab-tmd');
+            const stdContent = document.getElementById('content-standard');
+            const tmdContent = document.getElementById('content-tmd');
+            const subtitle = document.getElementById('dailySubtitle');
+            const header = document.getElementById('modalHeaderBg');
+
+            if (tab === 'standard') {
+                stdTab.classList.add('active');
+                tmdTab.classList.remove('active');
+                stdContent.classList.remove('hidden');
+                tmdContent.classList.add('hidden');
+                subtitle.innerText = "Standard Menu";
+                header.classList.remove('bg-blue-700');
+                header.classList.add('bg-lime-700');
+            } else {
+                stdTab.classList.remove('active');
+                tmdTab.classList.add('active');
+                stdContent.classList.add('hidden');
+                tmdContent.classList.remove('hidden');
+                subtitle.innerText = "Texture Modified Menu";
+                header.classList.remove('bg-lime-700');
+                header.classList.add('bg-blue-700');
+            }
+        }
+
+        function closeDailyModal() {
+            document.getElementById('dailyModal').classList.add('hidden');
+        }
+
+        // --- IMAGES (Pollinations) ---
+        function stringToSeed(str) {
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) hash = ((hash << 5) - hash) + str.charCodeAt(i) | 0;
+            return Math.abs(hash);
+        }
+        
+        function getPollinationsUrl(mealName, label) {
+            if(!mealName) return "";
+            let prompt = `Professional food photography of ${mealName}, restaurant style. `;
+            if (label.includes('Dessert')) prompt += "Sweet dessert plating.";
+            const seed = stringToSeed(mealName);
+            return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?nologo=true&seed=${seed}&width=1024&height=768&model=flux`;
+        }
+
+        function updateMainImage(mealName, label) {
+            const url = getPollinationsUrl(mealName, label);
+            const img = document.getElementById('generatedImage');
+            
+            document.getElementById('imgPlaceholder').classList.add('hidden');
+            document.getElementById('imgLoading').classList.remove('hidden');
+            img.classList.add('hidden');
+            document.getElementById('imageCaption').classList.add('hidden');
+
+            img.src = url;
+            img.onload = () => {
+                document.getElementById('imgLoading').classList.add('hidden');
+                img.classList.remove('hidden');
+                document.getElementById('imageTitle').innerText = mealName;
+                document.getElementById('imageCaption').classList.remove('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
